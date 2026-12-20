@@ -22,7 +22,7 @@ def clean_float(val):
         return None
     
 def fetch_stock_chart_fallback(sym: str) -> dict:
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=6mo&interval=1d"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -74,6 +74,15 @@ def fetch_stock(sym: str) -> dict:
             last_res = res
         except Exception as exc:
             last_res = {"error": str(exc)}
+
+        if clean.startswith("SGB"):
+            proxy = fetch_stock_chart_fallback("GOLDBEES.NS")
+            if "ltp" in proxy:
+                return {
+                    "ltp": round(proxy["ltp"] * 100, 2),
+                    "day_change_pct": proxy["day_change_pct"],
+                    "source": "proxy:GOLDBEES.NSx100",
+                }    
 
     return last_res
 
