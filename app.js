@@ -212,6 +212,8 @@ document.getElementById("csvInput").addEventListener("change", async (e) => {
 });
 
 // MF form
+// MF form (supports multiple lots/folios with the same AMFI code)
+// MF form (supports multiple lots/folios with the same AMFI code)
 document.getElementById("mfForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const code = document.getElementById("mfCode").value.trim();
@@ -221,10 +223,16 @@ document.getElementById("mfForm").addEventListener("submit", async (e) => {
   const avgNav = parseFloat(document.getElementById("mfAvgNav").value);
   const holdMonths = parseInt(document.getElementById("mfHoldMonths").value || "0", 10);
 
-  const idx = state.mfs.findIndex((m) => m.code === code);
-  const item = { code, name, plan, units, avgNav, holdMonths };
-  if (idx >= 0) state.mfs[idx] = item;
-  else state.mfs.push(item);
+  const item = {
+    id: `${code}-${Date.now()}`,
+    code,
+    name,
+    plan,
+    units,
+    avgNav,
+    holdMonths
+  };
+  state.mfs.push(item);
 
   e.target.reset();
   await persistHoldings();
