@@ -94,9 +94,13 @@
             <option value="Direct">Direct Plan</option>
             <option value="Regular">Regular Plan</option>
           </select>
+          <select id="mfMode">
+            <option value="Lump Sum">Lump Sum (One-Time)</option>
+            <option value="SIP">SIP (Ongoing)</option>
+          </select>
           <input id="mfUnits" type="number" step="0.001" placeholder="Units" required />
           <input id="mfAvgNav" type="number" step="0.01" placeholder="Avg NAV (₹)" required />
-          <input id="mfHoldMonths" type="number" min="0" placeholder="Held Months (Tax)" value="13" />
+          <input id="mfHoldMonths" type="number" min="0" placeholder="Held Months (Lump Sum only)" />
           <button type="submit">+ Save MF</button>
         </form>
       </div>

@@ -211,32 +211,82 @@ document.getElementById("csvInput").addEventListener("change", async (e) => {
   await persistHoldings();
 });
 
-// MF form
-// MF form (supports multiple lots/folios with the same AMFI code)
-// MF form (supports multiple lots/folios with the same AMFI code)
+// Auto-disable "Held Months" when SIP is selected
+const mfModeEl = document.getElementById("mfMode");
+const mfHoldEl = document.getElementById("mfHoldMonths");
+mfModeEl.addEventListener("change", () => {
+  const isSip = mfModeEl.value === "SIP";
+  mfHoldEl.disabled = isSip;
+  if (isSip) mfHoldEl.value = "";
+  mfHoldEl.placeholder = isSip ? "N/A for SIP (FIFO)" : "Held Months (Lump Sum only)";
+});
+
+// MF form (supports multiple lots/folios + optional Months Held for SIP)
 document.getElementById("mfForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const code = document.getElementById("mfCode").value.trim();
   const name = document.getElementById("mfName").value.trim();
   const plan = document.getElementById("mfPlan").value;
+  const mode = mfModeEl.value;
   const units = parseFloat(document.getElementById("mfUnits").value);
   const avgNav = parseFloat(document.getElementById("mfAvgNav").value);
-  const holdMonths = parseInt(document.getElementById("mfHoldMonths").value || "0", 10);
+  const rawMonths = mfHoldEl.value.trim();
+  const holdMonths = mode === "SIP" || rawMonths === "" ? null : parseInt(rawMonths, 10);
 
-  const item = {
+  state.mfs.push({
     id: `${code}-${Date.now()}`,
     code,
     name,
     plan,
+    mode,
     units,
     avgNav,
     holdMonths
-  };
-  state.mfs.push(item);
+  });
 
   e.target.reset();
+  mfHoldEl.disabled = false;
+  mfHoldEl.placeholder = "Held Months (Lump Sum only)";
   await persistHoldings();
 });
+
+function scoreMF(mf) {
+  const isRegular = mf.plan === "Regular" || /regular/i.test(mf.name);
+  const isSip = mf.mode === "SIP" || mf.holdMonths === null || mf.holdMonths === undefined;
+  const shortTermTax = !isSip && mf.holdMonths <= 12;
+  const pnlPct = mf.pnlPct ?? 0;
+
+  if (isRegular && isSip) {
+    return {
+      action: "PAUSE SIP / SWITCH",
+      note: "Regular plan eats ongoing commission. Stop future SIPs here and start a new SIP in Direct – Growth; redeem old units only in FIFO order after checking which installments crossed 12 months."
+    };
+  }
+  if (isRegular && shortTermTax) {
+    return {
+      action: "WAIT (>12 MO)",
+      note: "Regular plan costs higher fees, but selling within 12 months can trigger 20% equity STCG. Review switching to Direct – Growth once this lot crosses 12 months."
+    };
+  }
+  if (isRegular) {
+    return {
+      action: "SWITCH (ALTERNATIVE)",
+      note: "Regular plan carries higher fees. Evaluate moving to Direct – Growth or a low-cost index fund (checking your ₹1.25L annual LTCG exemption first)."
+    };
+  }
+  if (pnlPct < -12) {
+    return {
+      action: "STAY / WATCH",
+      note: `Down ${Math.abs(pnlPct).toFixed(1)}%. Avoid panic-exiting a dip unless the fund trails its category peers over 3+ years.`
+    };
+  }
+  return {
+    action: "STAY",
+    note: isSip
+      ? "Direct SIP structure is clean. Note that taxes on any future redemption follow FIFO (each installment aged separately)."
+      : "Direct plan structure is clean. Keep holding if it still fits your goal."
+  };
+}
 
 // Bank form
 document.getElementById("bankForm").addEventListener("submit", async (e) => {
