@@ -436,14 +436,56 @@ function renderCharts(t) {
   });
 }
 
+function scoreStock(r) {
+  if (r.ltp === null) {
+    return { action: "WAIT FOR PRICE", note: "Live price not synced yet. Re-run Sync Market Prices to evaluate." };
+  }
+  const pct = r.pnlPct ?? 0;
+  if (r.bucket === "SGB" || r.bucket === "Gold ETF") {
+    return {
+      action: "STAY (HEDGE)",
+      note: `Gold allocation currently ${pct >= 0 ? "up" : "down"} ${Math.abs(pct).toFixed(1)}%. Acts as a portfolio hedge alongside equities.`
+    };
+  }
+  if (pct <= -15) {
+    return {
+      action: "REVIEW / WATCH",
+      note: `Down ${Math.abs(pct).toFixed(1)}%. Check whether earnings/fundamentals weakened or if it is a broader market dip before adding more.`
+    };
+  }
+  if (pct >= 25) {
+    return {
+      action: "STAY / TRIM CHECK",
+      note: `Up ${pct.toFixed(1)}%. Verify position size so a single stock does not dominate your portfolio; review long-term vs. short-term tax impact before booking gains.`
+    };
+  }
+  return {
+    action: "STAY",
+    note: `Unrealized move is ${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%. Hold while business fundamentals remain intact.`
+  };
+}
+
+function scoreIPO(p) {
+  const sub = parseFloat(String(p.subscription || "").replace(/[^\d.]/g, ""));
+  if (Number.isFinite(sub) && sub >= 10) {
+    return { action: "HIGH DEMAND (CHECK VALUATION)", note: `Subscribed ~${sub}x. Strong demand, but check valuation/debt before applying for listing gains vs. long term.` };
+  }
+  if (Number.isFinite(sub) && sub >= 1) {
+    return { action: "MODERATE / SELECTIVE", note: `Subscribed ~${sub}x. Compare issue valuation and sector outlook before committing capital.` };
+  }
+  return { action: "RESEARCH / WAIT", note: "Subscription data is low or unavailable. Wait for final-day subscription trends and review the RHP basics." };
+}
+
 function buildAgentPrompt() {
   const t = computeTotals();
+  const ipos = state.market.ipos || [];
   return `Explain recommendations for my Indian portfolio in simple, everyday English (no heavy jargon).
-For EVERY stock and mutual fund, give: Action (STAY, PAUSE SIP, EXIT, or ALTERNATIVE), Simple Reason, and Main Risk.
+For EVERY stock, mutual fund, and live IPO, give: Action (STAY, PAUSE SIP, EXIT, or ALTERNATIVE), Simple Reason, and Main Risk.
 Also note FY 2026-27 equity tax awareness (short holding periods vs >12 months) and overlap with my direct stocks.
 
 Stocks: ${JSON.stringify(t.stockRows.map((r) => ({ symbol: r.symbol, bucket: r.bucket, pnl_pct: r.pnlPct, value: Math.round(r.current) })))}
-Mutual Funds: ${JSON.stringify(t.mfRows.map((r) => ({ code: r.code, name: r.name, plan: r.plan, hold_months: r.holdMonths, pnl_pct: r.pnlPct, value: Math.round(r.current) })))}
+Mutual Funds: ${JSON.stringify(t.mfRows.map((r) => ({ code: r.code, name: r.name, plan: r.plan, mode: r.mode || "Lump Sum", hold_months: r.holdMonths, pnl_pct: r.pnlPct, value: Math.round(r.current) })))}
+Live IPOs: ${JSON.stringify(ipos.map((p) => ({ company: p.company_name, board: p.board, price_band: p.price_band, subscription: p.subscription })))}
 Bank Cash Total: ${Math.round(t.cashTotal)}
 End with: Personal research only, not SEBI-registered advice.`;
 }
@@ -457,13 +499,36 @@ document.getElementById("runAiBtn").addEventListener("click", async () => {
   const box = document.getElementById("aiReportBox");
   const apiKey = document.getElementById("geminiKeyInput").value.trim();
   const t = computeTotals();
+  const ipos = state.market.ipos || [];
 
   if (!apiKey) {
-    const mfCards = t.mfRows.map((m) => {
-      const sig = scoreMF(m);
-      return `<div class="card"><strong>${m.name}</strong> <span class="badge">${sig.action}</span><p class="muted" style="margin:6px 0 0;">${sig.note}</p></div>`;
-    }).join("");
-    box.innerHTML = `<p class="muted">Local rule-based view (add a Gemini API key above for full AI commentary):</p>${mfCards}`;
+    const stockCards = t.stockRows.length
+      ? t.stockRows.map((r) => {
+          const sig = scoreStock(r);
+          return `<div class="card"><strong>${r.symbol}</strong> <span class="badge">${r.bucket}</span> <span class="badge">${sig.action}</span><p class="muted" style="margin:6px 0 0;">${sig.note}</p></div>`;
+        }).join("")
+      : `<p class="muted">No stocks added yet.</p>`;
+
+    const mfCards = t.mfRows.length
+      ? t.mfRows.map((m) => {
+          const sig = scoreMF(m);
+          return `<div class="card"><strong>${m.name}</strong> <span class="badge">${sig.action}</span><p class="muted" style="margin:6px 0 0;">${sig.note}</p></div>`;
+        }).join("")
+      : `<p class="muted">No mutual funds added yet.</p>`;
+
+    const ipoCards = ipos.length
+      ? ipos.map((p) => {
+          const sig = scoreIPO(p);
+          return `<div class="card"><strong>${p.company_name}</strong> <span class="badge">${p.board || "IPO"}</span> <span class="badge">${sig.action}</span><p class="muted" style="margin:6px 0 0;">${sig.note}</p></div>`;
+        }).join("")
+      : `<p class="muted">No live IPO records synced yet.</p>`;
+
+    box.innerHTML = `
+      <p class="muted">Local rule-based view (add a Gemini API key above for full AI commentary):</p>
+      <h3 style="margin:12px 0 8px;">Stocks, ETFs & SGBs</h3>${stockCards}
+      <h3 style="margin:12px 0 8px;">Mutual Funds</h3>${mfCards}
+      <h3 style="margin:12px 0 8px;">Live IPOs</h3>${ipoCards}
+      <p class="muted" style="margin-top:12px;">Personal research only, not SEBI-registered advice.</p>`;
     return;
   }
 
