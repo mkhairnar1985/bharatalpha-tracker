@@ -197,7 +197,7 @@ document.getElementById("csvInput").addEventListener("change", async (e) => {
 
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(",").map((c) => c.trim());
-    const rawSym = (cols[symIdx] || "").toUpperCase();
+    const rawSym = (cols[symIdx] || "").replace(/^["']|["']$/g, "").trim().toUpperCase();
     const qty = parseFloat(cols[qtyIdx]);
     const avgPrice = parseFloat(cols[avgIdx]);
     if (!rawSym || !Number.isFinite(qty) || qty <= 0) continue;

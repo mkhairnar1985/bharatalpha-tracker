@@ -46,29 +46,36 @@ def fetch_stock_chart_fallback(sym: str) -> dict:
     return {"ltp": ltp, "day_change_pct": chg, "source": "yahoo_chart"}
 
 def fetch_stock(sym: str) -> dict:
-    # 1. Try yfinance first
-    try:
-        closes = yf.Ticker(sym).history(period="3mo")["Close"].dropna()
-        if not closes.empty:
-            ltp = clean_float(closes.iloc[-1])
-            if ltp is not None:
-                prev = clean_float(closes.iloc[-2]) if len(closes) > 1 else ltp
-                chg = round(((ltp - prev) / prev) * 100, 2) if prev not in (None, 0) else 0.0
-                return {"ltp": ltp, "day_change_pct": chg, "source": "yfinance"}
-    except Exception as exc:
-        print(f"[yfinance error] {sym}: {exc}")
+    clean = sym.strip().strip('"').strip("'").upper()
+    candidates = [clean]
+    if clean.endswith(".NS"):
+        candidates.append(clean[:-3] + ".BO")
 
-    # 2. Fallback to direct Yahoo chart JSON endpoint
-    try:
-        res = fetch_stock_chart_fallback(sym)
-        if "ltp" in res:
-            return res
-        print(f"[chart fallback failed] {sym}: {res}")
-        return res
-    except Exception as exc:
-        print(f"[chart fallback error] {sym}: {exc}")
-        return {"error": str(exc)}
+    last_res = {"error": "No data"}
+    for ticker in candidates:
+        # 1. Try yfinance
+        try:
+            closes = yf.Ticker(ticker).history(period="3mo")["Close"].dropna()
+            if not closes.empty:
+                ltp = clean_float(closes.iloc[-1])
+                if ltp is not None:
+                    prev = clean_float(closes.iloc[-2]) if len(closes) > 1 else ltp
+                    chg = round(((ltp - prev) / prev) * 100, 2) if prev not in (None, 0) else 0.0
+                    return {"ltp": ltp, "day_change_pct": chg, "source": f"yfinance:{ticker}"}
+        except Exception as exc:
+            print(f"[yfinance error] {ticker}: {exc}")
 
+        # 2. Try Yahoo chart fallback
+        try:
+            res = fetch_stock_chart_fallback(ticker)
+            if "ltp" in res:
+                res["source"] = f"yahoo_chart:{ticker}"
+                return res
+            last_res = res
+        except Exception as exc:
+            last_res = {"error": str(exc)}
+
+    return last_res
 
 def fetch_mf(code: str) -> dict:
     try:
