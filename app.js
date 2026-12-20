@@ -250,44 +250,6 @@ document.getElementById("mfForm").addEventListener("submit", async (e) => {
   await persistHoldings();
 });
 
-function scoreMF(mf) {
-  const isRegular = mf.plan === "Regular" || /regular/i.test(mf.name);
-  const isSip = mf.mode === "SIP" || mf.holdMonths === null || mf.holdMonths === undefined;
-  const shortTermTax = !isSip && mf.holdMonths <= 12;
-  const pnlPct = mf.pnlPct ?? 0;
-
-  if (isRegular && isSip) {
-    return {
-      action: "PAUSE SIP / SWITCH",
-      note: "Regular plan eats ongoing commission. Stop future SIPs here and start a new SIP in Direct – Growth; redeem old units only in FIFO order after checking which installments crossed 12 months."
-    };
-  }
-  if (isRegular && shortTermTax) {
-    return {
-      action: "WAIT (>12 MO)",
-      note: "Regular plan costs higher fees, but selling within 12 months can trigger 20% equity STCG. Review switching to Direct – Growth once this lot crosses 12 months."
-    };
-  }
-  if (isRegular) {
-    return {
-      action: "SWITCH (ALTERNATIVE)",
-      note: "Regular plan carries higher fees. Evaluate moving to Direct – Growth or a low-cost index fund (checking your ₹1.25L annual LTCG exemption first)."
-    };
-  }
-  if (pnlPct < -12) {
-    return {
-      action: "STAY / WATCH",
-      note: `Down ${Math.abs(pnlPct).toFixed(1)}%. Avoid panic-exiting a dip unless the fund trails its category peers over 3+ years.`
-    };
-  }
-  return {
-    action: "STAY",
-    note: isSip
-      ? "Direct SIP structure is clean. Note that taxes on any future redemption follow FIFO (each installment aged separately)."
-      : "Direct plan structure is clean. Keep holding if it still fits your goal."
-  };
-}
-
 // Bank form
 document.getElementById("bankForm").addEventListener("submit", async (e) => {
   e.preventDefault();
