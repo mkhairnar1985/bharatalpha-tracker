@@ -20,20 +20,53 @@ def clean_float(val):
         return round(f, 2) if math.isfinite(f) else None
     except (TypeError, ValueError):
         return None
-
+    
+def fetch_stock_chart_fallback(sym: str) -> dict:
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "application/json",
+    }
+    resp = requests.get(url, headers=headers, timeout=15)
+    if resp.status_code != 200:
+        return {"error": f"Chart HTTP {resp.status_code}"}
+    result = ((resp.json().get("chart") or {}).get("result") or [None])[0]
+    if not result:
+        return {"error": "Chart empty result"}
+    closes = [
+        c for c in (((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [])
+        if isinstance(c, (int, float)) and math.isfinite(c)
+    ]
+    if not closes:
+        return {"error": "Chart no closes"}
+    ltp = clean_float(closes[-1])
+    prev = clean_float(closes[-2]) if len(closes) > 1 else ltp
+    chg = round(((ltp - prev) / prev) * 100, 2) if prev not in (None, 0) else 0.0
+    return {"ltp": ltp, "day_change_pct": chg, "source": "yahoo_chart"}
 
 def fetch_stock(sym: str) -> dict:
+    # 1. Try yfinance first
     try:
         closes = yf.Ticker(sym).history(period="3mo")["Close"].dropna()
-        if closes.empty:
-            return {"error": "No data"}
-        ltp = clean_float(closes.iloc[-1])
-        if ltp is None:
-            return {"error": "NaN LTP"}
-        prev = clean_float(closes.iloc[-2]) if len(closes) > 1 else ltp
-        chg = round(((ltp - prev) / prev) * 100, 2) if prev not in (None, 0) else 0.0
-        return {"ltp": ltp, "day_change_pct": chg}
+        if not closes.empty:
+            ltp = clean_float(closes.iloc[-1])
+            if ltp is not None:
+                prev = clean_float(closes.iloc[-2]) if len(closes) > 1 else ltp
+                chg = round(((ltp - prev) / prev) * 100, 2) if prev not in (None, 0) else 0.0
+                return {"ltp": ltp, "day_change_pct": chg, "source": "yfinance"}
     except Exception as exc:
+        print(f"[yfinance error] {sym}: {exc}")
+
+    # 2. Fallback to direct Yahoo chart JSON endpoint
+    try:
+        res = fetch_stock_chart_fallback(sym)
+        if "ltp" in res:
+            return res
+        print(f"[chart fallback failed] {sym}: {res}")
+        return res
+    except Exception as exc:
+        print(f"[chart fallback error] {sym}: {exc}")
         return {"error": str(exc)}
 
 
@@ -92,9 +125,14 @@ def main():
 
     stock_syms = sorted({s["symbol"].strip().upper() for s in holdings.get("stocks", []) if s.get("symbol")})
     mf_codes = sorted({str(m["code"]).strip() for m in holdings.get("mfs", []) if m.get("code")})
+    stocks_out = {}
+    for sym in stock_syms:
+        res = fetch_stock(sym)
+        print(f"STOCK {sym} -> {res}")
+        stocks_out[sym] = res
 
     payload = {
-        "stocks": {sym: fetch_stock(sym) for sym in stock_syms},
+        "stocks": stocks_out,
         "mfs": {code: fetch_mf(code) for code in mf_codes},
         "ipos": fetch_nse_ipos(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
