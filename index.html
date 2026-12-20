@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BharatAlpha Personal Tracker</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Google Sign-In Gate -->
+  <section id="loginScreen" class="login-shell">
+    <div class="login-card">
+      <h1 style="margin:0 0 8px;">BharatAlpha Personal</h1>
+      <p class="muted" style="margin:0 0 20px;">
+        Sign in with your authorized Google account to sync stocks, mutual funds, IPOs, and bank balances.
+      </p>
+      <button id="googleLoginBtn" style="width:100%;">Sign in with Google</button>
+      <p id="loginError" class="neg hidden" style="margin-top:12px;font-size:13px;"></p>
+    </div>
+  </section>
+
+  <!-- Main Dashboard -->
+  <main id="appContent" class="app-shell hidden">
+    <header class="topbar">
+      <div>
+        <h1 style="margin:0;font-size:22px;">BharatAlpha Personal Net Worth & Research</h1>
+        <div id="syncStatus" class="muted">Syncing...</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="syncCloudBtn" class="secondary">Refresh Cloud</button>
+        <button id="exportJsonBtn" class="secondary">Export JSON</button>
+        <button id="logoutBtn" class="danger">Sign Out</button>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid">
+      <div class="card"><div class="kpi-label">Total Net Worth</div><div id="kpiNetWorth" class="kpi-value info">₹0</div></div>
+      <div class="card"><div class="kpi-label">Equities & Gold/SGB</div><div id="kpiStocks" class="kpi-value">₹0</div></div>
+      <div class="card"><div class="kpi-label">Mutual Funds</div><div id="kpiMFs" class="kpi-value">₹0</div></div>
+      <div class="card"><div class="kpi-label">Bank & FD Cash</div><div id="kpiCash" class="kpi-value info">₹0</div></div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="stocksTab">Stocks & CSV</button>
+      <button class="tab-btn" data-tab="mfTab">Mutual Funds & Overlap</button>
+      <button class="tab-btn" data-tab="bankTab">Bank & FD</button>
+      <button class="tab-btn" data-tab="ipoTab">Live IPOs</button>
+      <button class="tab-btn" data-tab="aiTab">AI Agent</button>
+    </nav>
+
+    <!-- Stocks Tab -->
+    <section id="stocksTab" class="tab-panel">
+      <div class="card">
+        <h2 style="margin:0 0 12px;font-size:17px;">Add / Update Stock or ETF/SGB</h2>
+        <form id="stockForm" class="grid-form">
+          <input id="stockSymbol" type="text" placeholder="Symbol (e.g. HDFCBANK.NS)" required />
+          <select id="stockBucket">
+            <option value="Equity">Equity</option>
+            <option value="Gold ETF">Gold ETF</option>
+            <option value="SGB">SGB</option>
+          </select>
+          <input id="stockQty" type="number" step="0.001" placeholder="Qty" required />
+          <input id="stockAvg" type="number" step="0.01" placeholder="Avg Buy Price (₹)" required />
+          <button type="submit">+ Save Stock</button>
+        </form>
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <label class="muted">Import Zerodha Holdings CSV:
+            <input id="csvInput" type="file" accept=".csv" />
+          </label>
+        </div>
+      </div>
+
+      <div class="card table-wrap">
+        <div id="stocksTable"></div>
+      </div>
+
+      <div class="chart-grid">
+        <div class="card"><canvas id="allocationChart"></canvas></div>
+        <div class="card"><canvas id="pnlChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Mutual Funds Tab -->
+    <section id="mfTab" class="tab-panel hidden">
+      <div class="card">
+        <h2 style="margin:0 0 12px;font-size:17px;">Add Mutual Fund Holding</h2>
+        <form id="mfForm" class="grid-form">
+          <input id="mfCode" type="text" placeholder="AMFI Code (e.g. 120828)" required />
+          <input id="mfName" type="text" placeholder="Fund Name (Direct - Growth)" required />
+          <select id="mfPlan">
+            <option value="Direct">Direct Plan</option>
+            <option value="Regular">Regular Plan</option>
+          </select>
+          <input id="mfUnits" type="number" step="0.001" placeholder="Units" required />
+          <input id="mfAvgNav" type="number" step="0.01" placeholder="Avg NAV (₹)" required />
+          <input id="mfHoldMonths" type="number" min="0" placeholder="Held Months (Tax)" value="13" />
+          <button type="submit">+ Save MF</button>
+        </form>
+      </div>
+
+      <div class="card table-wrap">
+        <div id="mfTable"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px;font-size:16px;">Fund-to-Fund Overlap Matrix (Monthly SEBI Disclosures)</h3>
+        <div id="mfOverlapBox" class="muted">
+          No overlap snapshot synced yet. Once your monthly AMC holding weights are in Firestore <code>market_data/mf_overlap</code>, pairwise overlap % appears here.
+        </div>
+      </div>
+    </section>
+
+    <!-- Bank & FD Tab -->
+    <section id="bankTab" class="tab-panel hidden">
+      <div class="card">
+        <h2 style="margin:0 0 12px;font-size:17px;">Bank Balances & Fixed Deposits</h2>
+        <form id="bankForm" class="grid-form">
+          <input id="bankName" type="text" placeholder="Label (e.g. HDFC Savings)" required />
+          <select id="bankType">
+            <option value="Savings">Savings Account</option>
+            <option value="FD">Fixed Deposit (FD)</option>
+            <option value="Liquid">Liquid / Sweep</option>
+          </select>
+          <input id="bankBalance" type="number" step="0.01" placeholder="Balance (₹)" required />
+          <button type="submit">+ Add Account</button>
+        </form>
+        <p class="muted" style="margin:10px 0 0;">
+          Store labels and balances only—never account numbers, IFSCs, or login credentials.
+        </p>
+      </div>
+      <div class="card table-wrap">
+        <div id="bankTable"></div>
+      </div>
+    </section>
+
+    <!-- Live IPOs Tab (No Mock Data) -->
+    <section id="ipoTab" class="tab-panel hidden">
+      <div class="card">
+        <h2 style="margin:0 0 8px;font-size:17px;">Live Indian IPO Tracker</h2>
+        <p class="muted" style="margin:0 0 12px;">
+          Populated solely by <code>fetch_prices.py</code> from live feeds. Placeholder/mock IPOs have been removed.
+        </p>
+        <div id="ipoTable" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- AI Research Agent Tab -->
+    <section id="aiTab" class="tab-panel hidden">
+      <div class="card">
+        <h2 style="margin:0 0 8px;font-size:17px;">Plain-English Recommendations (Stocks + Mutual Funds)</h2>
+        <p class="muted" style="margin:0 0 12px;">
+          Includes Direct vs. Regular check, FY 2026–27 holding-period tax awareness, overlap alerts, and Stay / Pause / Exit / Alternative guidance.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <input id="geminiKeyInput" type="password" placeholder="Optional Gemini API Key (session only)" style="min-width:280px;" />
+          <button id="runAiBtn">Generate Plain-English Report</button>
+          <button id="copyPromptBtn" class="secondary">Copy Prompt</button>
+        </div>
+        <div id="aiReportBox"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
