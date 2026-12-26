@@ -13,7 +13,6 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { FIREBASE_CONFIG, ALLOWED_EMAIL } from "./firebase-config.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -140,9 +139,11 @@ async function refreshFromCloud() {
     }
     saveLocal();
     renderAll();
+    await loadMarketPulse(db).catch(() => {});
     setSyncStatus(`Synced (${state.market.updated_at ? new Date(state.market.updated_at).toLocaleString("en-IN") : "no cron run yet"})`);
   } catch (e) {
     renderAll();
+    await loadMarketPulse(db).catch(() => {});
     setSyncStatus(`Offline/local mode: ${e.message}`);
   }
 }
@@ -492,8 +493,12 @@ End with: Personal research only, not SEBI-registered advice.`;
 }
 
 document.getElementById("copyPromptBtn").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(buildAgentPrompt());
-  setSyncStatus("Copied AI prompt to clipboard.");
+  try {
+    await navigator.clipboard.writeText(buildAgentPrompt());
+    setSyncStatus("Copied AI prompt to clipboard.");
+  } catch (err) {
+    setSyncStatus(`Copy failed: ${err.message}`);
+  }
 });
 
 document.getElementById("runAiBtn").addEventListener("click", async () => {
@@ -551,17 +556,19 @@ document.getElementById("runAiBtn").addEventListener("click", async () => {
   }
 });
 
+export async function loadMarketPulse(firestoreDb) {
+  const updatedEl = document.getElementById("pulse-updated");
+  const bContainer = document.getElementById("pulse-barometers");
+  const nContainer = document.getElementById("pulse-news");
+  if (!updatedEl || !bContainer || !nContainer) return;
 
-export async function loadMarketPulse(db) {
-  const snap = await getDoc(doc(db, "market_pulse", "latest"));
+  const snap = await getDoc(doc(firestoreDb, "market_pulse", "latest"));
   if (!snap.exists()) return;
   const data = snap.data();
 
-  document.getElementById("pulse-updated").textContent =
+  updatedEl.textContent =
     "Updated: " + new Date(data.updatedAt).toLocaleString("en-IN");
 
-  // Render Barometer Cards
-  const bContainer = document.getElementById("pulse-barometers");
   bContainer.innerHTML = Object.entries(data.barometers || {})
     .map(([name, info]) => {
       const color = info.changePct >= 0 ? "text-emerald-400" : "text-rose-400";
@@ -575,8 +582,6 @@ export async function loadMarketPulse(db) {
     })
     .join("");
 
-  // Render News List
-  const nContainer = document.getElementById("pulse-news");
   nContainer.innerHTML = (data.news || [])
     .map(
       (item) => `
