@@ -21,3 +21,8 @@ jobs:
       - env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: python fetch_prices.py
+
+        - name: Fetch Market Pulse & News
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python fetch_market_pulse.py

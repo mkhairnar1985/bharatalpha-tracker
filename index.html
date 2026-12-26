@@ -166,6 +166,45 @@
         <div id="aiReportBox"></div>
       </div>
     </section>
+
+    <!-- Market Pulse Tab -->
+  <section id="tab-pulse" class="space-y-6 p-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xl font-bold">Market Pulse &amp; News</h2>
+      <span id="pulse-updated" class="text-xs text-slate-400">Loading...</span>
+    </div>
+
+    <!-- Macro Barometer Cards -->
+    <div id="pulse-barometers" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Left: Latest Headlines from Firestore -->
+      <div class="rounded-xl border border-slate-700 bg-slate-900/60 p-4">
+        <h3 class="font-semibold mb-3">Latest Market &amp; Holdings News</h3>
+        <ul id="pulse-news" class="space-y-3 text-sm"></ul>
+      </div>
+
+      <!-- Right: Free Live TradingView Economic Calendar Widget -->
+      <div class="rounded-xl border border-slate-700 bg-slate-900/60 p-4">
+        <h3 class="font-semibold mb-3">Live Economic Calendar (India &amp; US)</h3>
+        <div class="tradingview-widget-container" style="height: 460px;">
+          <div class="tradingview-widget-container__widget"></div>
+          <script type="text/javascript"
+            src="https://s3.tradingview.com/external-embedding/embed-widget-events.js" async>
+          {
+            "width": "100%",
+            "height": "460",
+            "colorTheme": "dark",
+            "isTransparent": true,
+            "locale": "in",
+            "importanceFilter": "0,1",
+            "countryFilter": "in,us"
+          }
+          </script>
+        </div>
+      </div>
+    </div>
+  </section>
   </main>
 
   <script type="module" src="./app.js"></script>

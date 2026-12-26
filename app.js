@@ -550,4 +550,43 @@ document.getElementById("runAiBtn").addEventListener("click", async () => {
   }
 });
 
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+export async function loadMarketPulse(db) {
+  const snap = await getDoc(doc(db, "market_pulse", "latest"));
+  if (!snap.exists()) return;
+  const data = snap.data();
+
+  document.getElementById("pulse-updated").textContent =
+    "Updated: " + new Date(data.updatedAt).toLocaleString("en-IN");
+
+  // Render Barometer Cards
+  const bContainer = document.getElementById("pulse-barometers");
+  bContainer.innerHTML = Object.entries(data.barometers || {})
+    .map(([name, info]) => {
+      const color = info.changePct >= 0 ? "text-emerald-400" : "text-rose-400";
+      const sign = info.changePct >= 0 ? "+" : "";
+      return `
+        <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
+          <div class="text-xs text-slate-400">${name}</div>
+          <div class="text-base font-bold">${info.price}</div>
+          <div class="text-xs ${color}">${sign}${info.changePct}%</div>
+        </div>`;
+    })
+    .join("");
+
+  // Render News List
+  const nContainer = document.getElementById("pulse-news");
+  nContainer.innerHTML = (data.news || [])
+    .map(
+      (item) => `
+      <li class="border-b border-slate-800 pb-2">
+        <a href="${item.link}" target="_blank" rel="noopener noreferrer"
+           class="hover:underline text-sky-300 font-medium">${item.title}</a>
+        <div class="text-xs text-slate-400 mt-0.5">${item.source} • ${item.published}</div>
+      </li>`
+    )
+    .join("");
+}
+
 renderAll();
