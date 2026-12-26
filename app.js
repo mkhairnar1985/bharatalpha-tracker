@@ -13,6 +13,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { FIREBASE_CONFIG, ALLOWED_EMAIL } from "./firebase-config.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -550,7 +551,6 @@ document.getElementById("runAiBtn").addEventListener("click", async () => {
   }
 });
 
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 export async function loadMarketPulse(db) {
   const snap = await getDoc(doc(db, "market_pulse", "latest"));
