@@ -565,24 +565,136 @@ export async function loadMarketPulse(firestoreDb) {
   const snap = await getDoc(doc(firestoreDb, "market_pulse", "latest"));
   if (!snap.exists()) return;
   const data = snap.data();
+  const b = data.barometers || {};
 
-  updatedEl.textContent =
-    "Updated: " + new Date(data.updatedAt).toLocaleString("en-IN");
+  updatedEl.textContent = "Updated: " + new Date(data.updatedAt).toLocaleString("en-IN");
 
-  bContainer.innerHTML = Object.entries(data.barometers || {})
-    .map(([name, info]) => {
-      const color = info.changePct >= 0 ? "text-emerald-400" : "text-rose-400";
-      const sign = info.changePct >= 0 ? "+" : "";
-      return `
-        <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
-          <div class="text-xs text-slate-400">${name}</div>
-          <div class="text-base font-bold">${info.price}</div>
-          <div class="text-xs ${color}">${sign}${info.changePct}%</div>
-        </div>`;
-    })
-    .join("");
+  // 1. Plain-English Market Mood
+  const niftyChg = b.NIFTY50?.changePct ?? 0;
+  const vix = b.INDIAVIX?.price ?? 14;
+  const vixChg = b.INDIAVIX?.changePct ?? 0;
 
+  let moodTitle = "Market Mood: Steady";
+  let moodColor = "border-sky-500/40 bg-sky-950/30 text-sky-200";
+  let moodDesc = "Prices are moving normally. Stick to your regular SIPs and avoid rushing.";
+
+  if (vix >= 18 || niftyChg <= -1.2) {
+    moodTitle = "Market Mood: Cautious / Dip";
+    moodColor = "border-rose-500/40 bg-rose-950/30 text-rose-200";
+    moodDesc = "Fear is elevated and stocks are down. Good time to stay calm, keep SIPs running, and research quality large-caps at lower prices.";
+  } else if (niftyChg >= 0.8 && vixChg <= 0) {
+    moodTitle = "Market Mood: Optimistic";
+    moodColor = "border-emerald-500/40 bg-emerald-950/30 text-emerald-200";
+    moodDesc = "Broad buying with low fear. Let existing winners run; avoid chasing expensive stocks in one lump sum.";
+  }
+
+  // 2. Simple "What This Means for You" Cards
+  const impacts = [];
+  if (b.BRENT_CRUDE) {
+    const up = b.BRENT_CRUDE.changePct > 0.5;
+    impacts.push({
+      label: "Crude Oil",
+      price: `$${b.BRENT_CRUDE.price}`,
+      chg: b.BRENT_CRUDE.changePct,
+      impact: up
+        ? "Oil rising: Mild pressure on paints, tires, aviation & FMCG; supportive for oil producers."
+        : "Oil cooling: Lower costs help Indian inflation, paints, auto & FMCG stocks."
+    });
+  }
+  if (b.USDINR) {
+    const weakRupee = b.USDINR.changePct > 0.1;
+    impacts.push({
+      label: "USD / INR",
+      price: `₹${b.USDINR.price}`,
+      chg: b.USDINR.changePct,
+      impact: weakRupee
+        ? "Rupee weaker: Tailwind for IT & Pharma exporters; costlier for importers."
+        : "Rupee stronger: Helpful for domestic-focused companies & importers."
+    });
+  }
+  if (b.GOLD_FUT) {
+    const up = b.GOLD_FUT.changePct > 0;
+    impacts.push({
+      label: "Gold",
+      price: `$${b.GOLD_FUT.price}`,
+      chg: b.GOLD_FUT.changePct,
+      impact: up
+        ? "Gold up: Investors are hedging uncertainty. Supports your Gold ETF / SGB holdings."
+        : "Gold softer: Less fear in global markets; money often prefers equities."
+    });
+  }
+  if (b.US10Y) {
+    const up = b.US10Y.changePct > 0.5;
+    impacts.push({
+      label: "US 10Y Bond Yield",
+      price: `${b.US10Y.price}%`,
+      chg: b.US10Y.changePct,
+      impact: up
+        ? "US yields rising: Foreign investors (FIIs) may turn cautious on Indian large-caps."
+        : "US yields easing: Typically supportive for FII inflows into Indian stocks."
+    });
+  }
+
+  // 3. Rule-Based Ideas to Research (Based on Today's Mood)
+  const ideas = vix >= 18 || niftyChg <= -1.0
+    ? [
+        { type: "Mutual Fund", name: "Nifty 50 Index Fund (Direct – Growth)", why: "Simple, low-cost way to buy top 50 Indian companies during a dip." },
+        { type: "Stocks", name: "HDFCBANK, BANKBARODA, DMART", why: "Core watchlist candidates—check valuation vs. earnings before staggering buys." },
+        { type: "Mutual Fund", name: "Flexi Cap Fund (Direct – Growth)", why: "Lets the fund manager shift between large, mid, and small caps in volatile markets." }
+      ]
+    : [
+        { type: "Mutual Fund", name: "Nifty 50 Index Fund (Direct – Growth)", why: "Keep monthly SIPs steady for core long-term compounding." },
+        { type: "Stocks", name: "HDFCBANK, BANKBARODA, DMART", why: "Avoid lump-sum chasing on green days; stagger additions or wait for pullbacks." },
+        { type: "Hedge", name: "Gold ETF / SGB", why: "Maintain a small slice as portfolio balance against sudden market shocks." }
+      ];
+
+  // Render everything cleanly into #pulse-barometers (spans full width)
+  bContainer.className = "space-y-4";
+  bContainer.innerHTML = `
+    <div class="rounded-xl border ${moodColor} p-4">
+      <div class="text-lg font-bold">${moodTitle}</div>
+      <p class="text-sm mt-1 opacity-90">${moodDesc}</p>
+      <div class="text-xs mt-2 opacity-75">
+        Nifty 50: <strong>${b.NIFTY50?.price ?? "—"}</strong> (${niftyChg >= 0 ? "+" : ""}${niftyChg}%)
+        &nbsp;•&nbsp; India VIX (Fear Gauge): <strong>${vix}</strong>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      ${impacts.map((item) => {
+        const cls = item.chg >= 0 ? "text-emerald-400" : "text-rose-400";
+        const sign = item.chg >= 0 ? "+" : "";
+        return `
+          <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-400">${item.label}</span>
+              <span class="text-xs font-semibold ${cls}">${sign}${item.chg}%</span>
+            </div>
+            <div class="text-base font-bold mt-0.5">${item.price}</div>
+            <p class="text-xs text-slate-300 mt-1.5 leading-snug">${item.impact}</p>
+          </div>`;
+      }).join("")}
+    </div>
+
+    <div class="rounded-xl border border-slate-700 bg-slate-900/60 p-4">
+      <h3 class="font-semibold mb-2">Ideas to Research Right Now</h3>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        ${ideas.map((idea) => `
+          <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+            <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-sky-300">${idea.type}</span>
+            <div class="font-semibold text-sm mt-2">${idea.name}</div>
+            <p class="text-xs text-slate-400 mt-1">${idea.why}</p>
+          </div>`).join("")}
+      </div>
+      <p class="text-[11px] text-slate-500 mt-3">
+        Automated rule-based research hints only—not SEBI-registered investment advice.
+      </p>
+    </div>
+  `;
+
+  // Render clean News List
   nContainer.innerHTML = (data.news || [])
+    .slice(0, 8)
     .map(
       (item) => `
       <li class="border-b border-slate-800 pb-2">
