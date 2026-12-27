@@ -160,14 +160,17 @@ document.getElementById("exportJsonBtn").addEventListener("click", () => {
 
 // Tabs
 document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", async () => {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
     btn.classList.add("active");
-    document.getElementById(btn.dataset.tab).classList.remove("hidden");
+    const targetId = btn.dataset.tab;
+    document.getElementById(targetId).classList.remove("hidden");
+    if (targetId === "pulseTab") {
+      await loadMarketPulse(db).catch((e) => console.warn("Pulse load skipped:", e));
+    }
   });
 });
-
 // Stocks form & CSV
 document.getElementById("stockForm").addEventListener("submit", async (e) => {
   e.preventDefault();
